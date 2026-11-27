@@ -822,25 +822,52 @@ def merge_sort_rec(n, data_condition=0, data=None):
     RANGE_COLOR = "rgba(40,100,200,0.18)"
 
     def _merge(lo, mid, hi, depth):
-        for idx in range(lo, hi + 1):
-            aux[idx] = data[idx]
+        # 元の MultiArraySortAnimation.py と同じ手順:
+        #   ① 左半分 [lo..mid] を Buffer に正順でコピー
+        #   ② 右半分 [mid+1..hi] を Buffer の末尾へ逆順でコピー
+        #      （aux[hi+mid+1-i] = data[i]）→ Buffer は「左昇順＋右降順」の山型
+        #   ③ i=lo（先頭）・j=hi（末尾）の両端から寄せ、小さい方を Data へ
+        #      （番兵も範囲チェックも要らない）
         range_fill = {"from": lo, "to": hi, "color": RANGE_COLOR}
-        i, j, k = lo, mid + 1, lo
-        while i <= mid or j <= hi:
-            if   i > mid:          v = aux[j]; src = j; j += 1
-            elif j > hi:           v = aux[i]; src = i; i += 1
-            elif aux[i] <= aux[j]: v = aux[i]; src = i; i += 1
-            else:                  v = aux[j]; src = j; j += 1
-            t = base + [{"message": f"depth={depth}: merge [{lo}..{mid}]+[{mid+1}..{hi}]",
-                          "color": "lightgreen"}]
-            yield _f([_c("data", list(data), "Data",
-                          hl={k: "yellow"}, fills=[range_fill]),
-                       _c("aux", list(aux), "Auxiliary",
-                          hl={src: "#88ff88"}, fills=[range_fill])], t)
-            data[k] = v; k += 1
 
-        # コピーバック完了フレーム
-        hl_done = {j: "#44aa44" for j in range(lo, hi + 1)}
+        # ① 左半分を正順でコピー
+        t_mv = base + [{"message": f"depth={depth}: 左 [{lo}..{mid}] を順に・右 [{mid+1}..{hi}] を逆順に Buffer へ",
+                        "color": "cyan"}]
+        for idx in range(lo, mid + 1):
+            aux[idx] = data[idx]
+            yield _f([_c("data", list(data), "Data", hl={idx: "yellow"}, fills=[range_fill]),
+                      _c("aux", list(aux), "Auxiliary", hl={idx: "#88ff88"}, fills=[range_fill])], t_mv)
+        # ② 右半分を逆順でコピー（末尾から詰める）
+        for idx in range(mid + 1, hi + 1):
+            pos = hi + mid + 1 - idx
+            aux[pos] = data[idx]
+            yield _f([_c("data", list(data), "Data", hl={idx: "orange"}, fills=[range_fill]),
+                      _c("aux", list(aux), "Auxiliary", hl={pos: "#ffcc66"}, fills=[range_fill])], t_mv)
+
+        # ③ 両端から寄せてマージ（i=先頭 / j=末尾）
+        i, j = lo, hi
+        t_mg = base + [{"message": f"depth={depth}: 両端 i={i}・j={j} から小さい方を Data へ",
+                        "color": "lightgreen"}]
+        for k in range(lo, hi + 1):
+            t_mg = base + [{"message": f"depth={depth}: 両端から比較  Buffer[{i}]={aux[i]} vs Buffer[{j}]={aux[j]}",
+                            "color": "lightgreen"}]
+            # 比較: 両端のセルを黄(左)・橙(右)で示す
+            yield _f([_c("data", list(data), "Data", hl={k: "#334466"}, fills=[range_fill]),
+                      _c("aux", list(aux), "Auxiliary",
+                         hl={i: "yellow", j: "orange"}, fills=[range_fill])], t_mg)
+            if aux[i] < aux[j]:
+                data[k] = aux[i]
+                yield _f([_c("data", list(data), "Data", hl={k: "#88ff88"}, fills=[range_fill]),
+                          _c("aux", list(aux), "Auxiliary", hl={i: "yellow"}, fills=[range_fill])], t_mg)
+                i += 1
+            else:
+                data[k] = aux[j]
+                yield _f([_c("data", list(data), "Data", hl={k: "#88ff88"}, fills=[range_fill]),
+                          _c("aux", list(aux), "Auxiliary", hl={j: "orange"}, fills=[range_fill])], t_mg)
+                j -= 1
+
+        # マージ完了フレーム
+        hl_done = {d: "#44aa44" for d in range(lo, hi + 1)}
         yield _f([_c("data", list(data), "Data", hl=hl_done, fills=[range_fill]),
                   _c("aux", list(aux), "Auxiliary", fills=[range_fill])],
                  base + [{"message": f"depth={depth}: [{lo}..{hi}] マージ完了", "color": "cyan"}])
