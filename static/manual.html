@@ -13,9 +13,9 @@
   <p class="app">ArrayAnimation – 配列アルゴリズム可視化</p>
   <h1>使い方マニュアル</h1>
   <p class="lead">探索・文字列照合・ソート・その他（階乗・フィボナッチ）のアルゴリズムを、配列のマス目や木で動かして見せるアプリです。</p>
-  <p class="meta">2026-11-11 版　／　アルゴリズム 20 本</p>
+  <p class="meta">2026-12-01 版　／　アルゴリズム 21 本</p>
   <div class="links">
-    <a href="/static/manual.pdf?v=2" target="_blank" rel="noopener">📄 PDF 版を開く</a>
+    <a href="/static/manual.pdf?v=3" target="_blank" rel="noopener">📄 PDF 版を開く</a>
     <a class="sub" href="/" target="_blank" rel="noopener">アニメーションの画面を開く</a>
   </div>
 </div>
@@ -25,7 +25,7 @@
 <h2 id="about">このアプリについて</h2>
 <p>配列は数の入ったマス目（セル）で表示します。アルゴリズムの種類によって、木・テープ・バケツ・表なども使います。
 選んだアルゴリズムの種類（探索・文字列照合・ソート・その他）に合わせて、パネルの設定欄が変わります。</p>
-<table><thead><tr><th>種類</th><th>アルゴリズム</th><th>内容</th></tr></thead><tbody><tr><td>探索</td><td>線形探索（基本・番兵法・整列済み配列）</td><td>先頭から順に target と比べます。番兵法は末尾に target を置いて範囲の確認を省き、整列済み配列は target より大きい値で打ち切ります。</td></tr><tr><td>探索</td><td>二分探索（反復・再帰）</td><td>昇順の配列で、範囲の真ん中と比べて範囲を半分ずつ絞り込みます。</td></tr><tr><td>文字列照合</td><td>力まかせ法</td><td>パターン P をテキスト T の上で 1 文字ずつずらし、先頭から比べます。</td></tr><tr><td>文字列照合</td><td>KMP 法</td><td>パターンから部分一致表（PMT）を作り、不一致のときに一致済みの部分を比べ直さずにずらします。</td></tr><tr><td>文字列照合</td><td>BMH 法</td><td>パターンの末尾から比べ、ずらし表を引いて大きくずらします。</td></tr><tr><td>ソート</td><td>マージソート（反復・再帰）</td><td>整列済みの短い列どうしを併合（マージ）して、長い整列済みの列にしていきます。</td></tr><tr><td>ソート</td><td>マージソート（3テープ）</td><td>2 本のテープに振り分けて併合することを繰り返します（テープ装置を使う外部ソート）。</td></tr><tr><td>ソート</td><td>ヒープソート</td><td>配列をヒープ（親が子より大きい二分木）にし、最大値を順に取り出します。</td></tr><tr><td>ソート</td><td>バケツソート</td><td>値の範囲ごとのバケツに分けてから、つなぎ合わせます。</td></tr><tr><td>ソート</td><td>基数ソート（LSD）</td><td>下の桁から順に、桁の値ごとのバケツ（キュー）に分けて並べ直します。</td></tr><tr><td>ソート</td><td>ノームソート（1テープ）</td><td>隣と比べ、逆順なら交換して 1 つ戻ります。1 本のテープだけで整列できます。</td></tr><tr><td>その他</td><td>階乗（反復・再帰）</td><td>n! を、ループと再帰呼び出しで計算します。再帰は呼び出しの階段で表示します。</td></tr><tr><td>その他</td><td>フィボナッチ（反復・再帰・メモ化）</td><td>フィボナッチ数を計算します。再帰は呼び出しの木、メモ化は計算済みの値の使い回しを表示します。</td></tr></tbody></table>
+<table><thead><tr><th>種類</th><th>アルゴリズム</th><th>内容</th></tr></thead><tbody><tr><td>探索</td><td>線形探索（基本・番兵法・整列済み配列）</td><td>先頭から順に target と比べます。番兵法は末尾に target を置いて範囲の確認を省き、整列済み配列は target より大きい値で打ち切ります。</td></tr><tr><td>探索</td><td>二分探索（反復・再帰）</td><td>昇順の配列で、範囲の真ん中と比べて範囲を半分ずつ絞り込みます。</td></tr><tr><td>文字列照合</td><td>力まかせ法</td><td>パターン P をテキスト T の上で 1 文字ずつずらし、先頭から比べます。</td></tr><tr><td>文字列照合</td><td>KMP 法</td><td>パターンから部分一致表（PMT）を作り、不一致のときに一致済みの部分を比べ直さずにずらします。</td></tr><tr><td>文字列照合</td><td>BMH 法</td><td>パターンの末尾から比べ、ずらし表を引いて大きくずらします。</td></tr><tr><td>ソート</td><td>マージソート（反復・再帰）</td><td>整列済みの短い列どうしを併合（マージ）して、長い整列済みの列にしていきます。</td></tr><tr><td>ソート</td><td>マージソート（3テープ）</td><td>2 本のテープに振り分けて併合することを繰り返します（テープ装置を使う外部ソート）。</td></tr><tr><td>ソート</td><td>Timsort</td><td>Python などの標準のソートです。すでに並んでいる部分（ラン）を探し、短いランは二分挿入ソートで伸ばしてから、長さのつり合いを見ながらランどうしを併合します。併合では短い方のランを作業領域 tmp へコピーし、どちらかが続けて勝つとまとめて取ります（ギャロップ）。Data の地の色でランを、下の段でランのスタック（長さ）を示します。動きが見えるよう、ランの最低の長さ（minrun）は本物（32〜64）より小さい 8〜16 にしています。</td></tr><tr><td>ソート</td><td>ヒープソート</td><td>配列をヒープ（親が子より大きい二分木）にし、最大値を順に取り出します。</td></tr><tr><td>ソート</td><td>バケツソート</td><td>値の範囲ごとのバケツに分けてから、つなぎ合わせます。</td></tr><tr><td>ソート</td><td>基数ソート（LSD）</td><td>下の桁から順に、桁の値ごとのバケツ（キュー）に分けて並べ直します。</td></tr><tr><td>ソート</td><td>ノームソート（1テープ）</td><td>隣と比べ、逆順なら交換して 1 つ戻ります。1 本のテープだけで整列できます。</td></tr><tr><td>その他</td><td>階乗（反復・再帰）</td><td>n! を、ループと再帰呼び出しで計算します。再帰は呼び出しの階段で表示します。</td></tr><tr><td>その他</td><td>フィボナッチ（反復・再帰・メモ化）</td><td>フィボナッチ数を計算します。再帰は呼び出しの木、メモ化は計算済みの値の使い回しを表示します。</td></tr></tbody></table>
 
 <h2 id="screen">画面の構成</h2>
 <figure><img src="/static/manual/screen.png?v=1" alt="画面全体（点線の番号は下の説明と対応）" loading="eager"><figcaption>画面全体（点線の番号は下の説明と対応）</figcaption></figure>
@@ -96,7 +96,7 @@
 <h2 id="legend">アニメーションの見方</h2>
 <figure class="half"><img src="/static/manual/running.png?v=1" alt="KMP 法の照合の途中。上が部分一致表（PMT）とパターン P、下がテキスト T" loading="eager"><figcaption>KMP 法の照合の途中。上が部分一致表（PMT）とパターン P、下がテキスト T</figcaption></figure>
 <p>表示エリアの上の帯に、いま何をしているか（比べている値、式、回数など）が文字で出ます。色と印の意味は次のとおりです。</p>
-<table><thead><tr><th>色・印</th><th>意味</th></tr></thead><tbody><tr><td><span class="sw" style="background:#ffff00"></span>黄</td><td>比べている・注目しているところ</td></tr><tr><td><span class="sw" style="background:#44aa44"></span>緑</td><td>確定（並べ終わった）・一致</td></tr><tr><td><span class="sw" style="background:#ff4444"></span>赤</td><td>見つかった位置（探索）・不一致（文字列照合）</td></tr><tr><td><span class="sw" style="background:#88ff88"></span>薄い緑</td><td>マージソートのコピー先</td></tr><tr><td><span class="sw" style="background:#66ddff"></span>水色</td><td>文字列照合: 表に書き込んだ値、比べなくても一致とわかっている部分／ノームソート: 交換した直後</td></tr><tr><td><span class="sw" style="background:#ff9900"></span>橙</td><td>文字列照合: 表を引いたところ・ずらし／ノームソート: 逆順（これから交換）</td></tr><tr><td><b>?</b>・<b>=</b>・<b>≠</b></td><td>文字列照合で上下のセルを比べている印（? 比較中、= 一致、≠ 不一致）</td></tr><tr><td>破線の枠・橙の矢印</td><td>文字列照合でパターンを動かす前と後の位置、ずらす量</td></tr><tr><td>暗いノード</td><td>ヒープソートで、まだヒープにしていない部分</td></tr><tr><td>色分けした行</td><td>バケツソート・基数ソートのバケツ（同じ色のデータが同じバケツに入る）</td></tr></tbody></table>
+<table><thead><tr><th>色・印</th><th>意味</th></tr></thead><tbody><tr><td><span class="sw" style="background:#ffff00"></span>黄</td><td>比べている・注目しているところ</td></tr><tr><td><span class="sw" style="background:#44aa44"></span>緑</td><td>確定（並べ終わった）・一致</td></tr><tr><td><span class="sw" style="background:#ff4444"></span>赤</td><td>見つかった位置（探索）・不一致（文字列照合）</td></tr><tr><td><span class="sw" style="background:#88ff88"></span>薄い緑</td><td>マージソート・Timsort のコピー先・書き込み先</td></tr><tr><td><span class="sw" style="background:#66ddff"></span>水色</td><td>文字列照合: 表に書き込んだ値、比べなくても一致とわかっている部分／ノームソート・Timsort: 交換した直後／Timsort: 併合で動かさなくてよいとわかった部分</td></tr><tr><td><span class="sw" style="background:#ff9900"></span>橙</td><td>文字列照合: 表を引いたところ・ずらし／ノームソート: 逆順（これから交換）／Timsort: 挿入する値・これから交換</td></tr><tr><td><span class="sw" style="background:#888888"></span>灰</td><td>Timsort: 作業領域へコピーして空いた場所・ずらしたあとの元の場所（古い値が残っている）</td></tr><tr><td><span class="sw" style="background:rgba(0,170,210,0.45)"></span><span class="sw" style="background:rgba(230,60,170,0.4)"></span>地の色</td><td>Timsort のラン（隣どうしのランを水色と桃色で見分ける）。下の段のランのスタックも同じ色</td></tr><tr><td><b>?</b>・<b>=</b>・<b>≠</b></td><td>文字列照合で上下のセルを比べている印（? 比較中、= 一致、≠ 不一致）</td></tr><tr><td>破線の枠・橙の矢印</td><td>文字列照合でパターンを動かす前と後の位置、ずらす量</td></tr><tr><td>暗いノード</td><td>ヒープソートで、まだヒープにしていない部分</td></tr><tr><td>色分けした行</td><td>バケツソート・基数ソートのバケツ（同じ色のデータが同じバケツに入る）</td></tr></tbody></table>
 
 
 <h2 id="compare">複数のアルゴリズムを並べて比べる</h2>
@@ -118,7 +118,7 @@
 <h2 id="trouble">困ったときは</h2><h3>アプリを新しくしたはずなのに、画面が前のまま</h3><p>ブラウザが古いファイルを使っています。<kbd>Shift</kbd> を押しながら再読み込み（Mac: <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>、Windows: <kbd>Ctrl</kbd>+<kbd>F5</kbd>）してください。</p><h3>インターネット上の版（Render）で、最初の表示がとても遅い</h3><p>しばらく誰も使っていないとサーバーが止まり、次に開いたときの起動に 1 分ほどかかります。少し待ってから読み込み直してください。</p><h3>速すぎて見えない／遅すぎる</h3><p>パネルの速度スライダーで変えられます（実行中でも変えられます）。授業の説明には ×0.5〜×1 くらい、1 手ずつ説明するときはステップ実行が便利です。</p><h3><span class="k primary">▶ 開始</span> が押せない</h3><p>実行中・終わったあとは押せません。<span class="k sec">↺ リセット</span> を押してから開始してください。入力欄の値が正しくないときも開始できません（赤字で理由が出ます）。</p><h3>パネルが画面の外に出てしまった</h3><p>ヘッダーの <span class="k sec">－</span> で縮小すると見つけやすくなります。見つけたら ⠿ をドラッグして戻し、<span class="k sec">↺</span> で 100% に戻してください。</p><h3>Space / Enter を押してもステップ実行が進まない</h3><p>入力欄にカーソルがあると効きません。パネルの何もないところをクリックしてから押してください。速度が左端（「ステップ」）になっているかも確かめてください。</p>
 
 <div class="footer">
-  ArrayAnimation – 配列アルゴリズム可視化 使い方マニュアル（2026-11-11 版）。<span class="no-print">印刷用の <a href="/static/manual.pdf?v=2" target="_blank" rel="noopener">PDF 版</a>もあります。</span><br>
+  ArrayAnimation – 配列アルゴリズム可視化 使い方マニュアル（2026-12-01 版）。<span class="no-print">印刷用の <a href="/static/manual.pdf?v=3" target="_blank" rel="noopener">PDF 版</a>もあります。</span><br>
   © 2026 Hirotaka Uoi. All rights reserved.
 </div>
 

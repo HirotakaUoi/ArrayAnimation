@@ -1090,6 +1090,516 @@ def gnome_sort_tape(n, data_condition=0, data=None):
 
 
 # ---------------------------------------------------------------------------
+# Timsort – Data + 作業領域 tmp + ランのスタック（Python の list.sort の方式。
+#           マージの順番は Python 3.10 までの条件）
+# ---------------------------------------------------------------------------
+
+TIM_MIN_MERGE  = 16   # 本物（CPython）は 64 で、minrun は 32〜64。データ数 16〜64 でもランのマージが
+                      # 見えるよう 16 にした（minrun は 8〜16。データ数が 16 未満なら全体を二分挿入ソート）
+TIM_MIN_GALLOP = 7    # ギャロップモードに入る連勝の回数の初期値（本物と同じ。マージの様子で上下する）
+_TIM_TINT = ("rgba(0,170,210,0.32)", "rgba(230,60,170,0.28)")   # スタックのランの地の色（交互）
+_TIM_EDGE = ("#00aad2", "#e63caa")                               # 同じ色の濃い方（スタックの段の枠）
+
+
+def _tim_minrun(n):
+    """minrun: n の上位ビットを取り、落としたビットに 1 があれば +1 する
+    （n ÷ minrun が 2 の累乗ちょうどか、それより少し小さくなる）"""
+    r = 0
+    while n >= TIM_MIN_MERGE:
+        r |= n & 1
+        n >>= 1
+    return n + r
+
+
+def tim_sort(n, data_condition=0, data=None):
+    """Timsort — CPython の listsort と同じ手順
+    ① ランを探す（非減少 / 真に減少。減少なら反転）
+    ② minrun より短いランは二分挿入ソートで伸ばす
+    ③ スタックに積み、長さの条件（A > B + C かつ B > C）が崩れたらマージする
+    ④ マージ: 前後の切り詰め（ギャロップ）→ 短い方を作業領域 tmp へコピー →
+       1 個ずつ比べる（どちらかが続けて勝つとギャロップモード）
+
+    表示: Data（ランごとに地の色を交互に付ける）/ 作業領域 tmp（Data と添字をそろえ、
+    コピーしたランの場所に置く。使った値は消える）/ ランのスタック（長さ。右が一番上）
+    色: 黄 = 比べている / 橙 = 挿入する値・これから交換 / 水色 = 交換した直後・そのままでよい部分 /
+        薄い緑 = 書き込み先 / 灰 = 作業領域へコピー済みの場所（古い値が残っている）/ 緑 = 完了
+    """
+    data = _make_sort_data(n, data_condition, data)
+    N = len(data)
+    minrun = _tim_minrun(N) if N > 0 else 0
+    stack = []          # スタックに積んだラン [(先頭, 長さ), ...]
+    # cmp: 比較の回数 / mg: min_gallop / cur: いま作っているランの範囲 /
+    # regions: マージ中の Data の色分け（関数。"A" / "B" / "free"）/ ab: マージ中のスタックの位置 i /
+    # tmp: 作業領域の表示（関数。Data と同じ長さで、空きは ""）/ dptr・tptr: ポインタ（関数）
+    ctx = {"cmp": 0, "mg": TIM_MIN_GALLOP, "cur": None, "regions": None, "ab": None,
+           "tmp": None, "dptr": None, "tptr": None}
+    Y, KEY, DEST, FREE, KEEP = "yellow", "#ff9900", "#88ff88", "#888888", "#66ddff"
+
+    def less(x, y):
+        ctx["cmp"] += 1
+        return x < y
+
+    def fr(msg, hl=None, thl=None, mcolor="lightgreen", shl=None, finished=False, done=False):
+        tint = [None] * N
+        for si, (b, l) in enumerate(stack):
+            for i in range(b, b + l):
+                tint[i] = _TIM_TINT[si % 2]
+        if ctx["cur"]:
+            lo, hi = ctx["cur"]
+            for i in range(lo, hi):
+                tint[i] = _TIM_TINT[len(stack) % 2]
+        dhl = {}
+        if ctx["regions"]:
+            i0 = ctx["ab"]
+            for s, e, c in ctx["regions"]():
+                for i in range(s, e):
+                    if c == "free":
+                        tint[i] = None
+                        dhl[i] = FREE
+                    else:
+                        tint[i] = _TIM_TINT[(i0 if c == "A" else i0 + 1) % 2]
+        if done:
+            tint = [None] * N
+            dhl = {i: "#44aa44" for i in range(N)}
+        dhl.update(hl or {})
+        # 地の色をひと続きの区間にまとめる
+        fills, s = [], 0
+        while s < N:
+            e = s
+            while e + 1 < N and tint[e + 1] == tint[s]:
+                e += 1
+            if tint[s]:
+                fills.append({"from": s, "to": e, "color": tint[s]})
+            s = e + 1
+        sh = {}
+        if ctx["ab"] is not None:
+            sh = {ctx["ab"]: _TIM_EDGE[ctx["ab"] % 2], ctx["ab"] + 1: _TIM_EDGE[(ctx["ab"] + 1) % 2]}
+        sh.update(shl or {})
+        tvals = ctx["tmp"]() if ctx["tmp"] else [""] * N
+        dptr = ctx["dptr"]() if ctx["dptr"] else None
+        tptr = ctx["tptr"]() if ctx["tptr"] else None
+        objs = [_c("data", list(data), "Data", hl=dhl, fills=fills, ptr=dptr),
+                _c("tmp", tvals, "作業領域 tmp（短い方のランのコピー）", hl=thl, ptr=tptr),
+                _c("stack", [l for _, l in stack], "ランのスタック（長さ。右が一番上）", hl=sh, weight=0.8)]
+        texts = [{"message": f"Timsort  N = {N}  minrun = {minrun}  比較 {ctx['cmp']} 回", "color": "white"},
+                 {"message": msg, "color": mcolor}]
+        return _f(objs, texts, finished=finished)
+
+    if N <= 1:
+        yield fr("要素が 1 個以下なので、そのまま", done=True)
+        yield fr("ソート完了!", mcolor="#FFD700", finished=True, done=True)
+        return
+
+    def gallop(key, arr, base, size, hint, left, on_data, key_hl, key_thl, toff, what):
+        """arr[base : base+size]（整列済み）の中で key の入る位置を、hint から
+        指数探索（1, 3, 7, 15, … 個先）→ 二分探索で求める。
+        left=True : key 以上の最初の位置（gallop_left）
+        left=False: key より大きい最初の位置（gallop_right）
+        on_data   : arr が data なら True / 作業領域 tmp なら False（tmp の表示上の位置は toff + 添字）
+        戻り値: 0〜size"""
+        def before(p, phase):
+            idx = base + p
+            hl  = dict(key_hl or {})
+            thl = dict(key_thl or {})
+            if on_data:
+                hl[idx] = Y
+                nm = f"[{idx}]"
+            else:
+                thl[toff + idx] = Y
+                nm = f"tmp[{toff + idx}]"
+            yield fr(f"{what}  {phase}: key={key} と {nm}={arr[idx]} を比べる", hl=hl, thl=thl)
+            v = arr[idx]
+            return less(v, key) if left else not less(key, v)
+
+        lastofs, ofs = 0, 1
+        if (yield from before(hint, "指数探索")):
+            maxofs = size - hint            # 位置は hint より右
+            while ofs < maxofs and (yield from before(hint + ofs, "指数探索")):
+                lastofs = ofs
+                ofs = (ofs << 1) + 1
+            ofs = min(ofs, maxofs)
+            lastofs += hint; ofs += hint
+        else:
+            maxofs = hint + 1               # 位置は hint 以下
+            while ofs < maxofs and not (yield from before(hint - ofs, "指数探索")):
+                lastofs = ofs
+                ofs = (ofs << 1) + 1
+            ofs = min(ofs, maxofs)
+            lastofs, ofs = hint - ofs, hint - lastofs
+        lastofs += 1                        # 答えは (lastofs-1, ofs] の中 → 二分探索
+        while lastofs < ofs:
+            m = lastofs + ((ofs - lastofs) >> 1)
+            if (yield from before(m, "二分探索")):
+                lastofs = m + 1
+            else:
+                ofs = m
+        return ofs
+
+    # ── マージ（短い A を作業領域へ。前から詰める）────────────────────────
+    def merge_lo(lo0, hi0, a, na, b, nb):
+        tmp = []
+        for t in range(na):
+            tmp.append(data[a + t])
+            ctx["regions"] = lambda t=t: [(lo0, a, "A"), (a, a + t + 1, "free"),
+                                          (a + t + 1, b, "A"), (b, b + nb, "B"), (b + nb, hi0, "A")]
+            ctx["tmp"] = lambda: [""] * a + tmp + [""] * (N - a - len(tmp))
+            yield fr(f"短い A（{na} 個）を作業領域へコピー  [{a + t}]={data[a + t]} → tmp[{a + t}]",
+                     hl={a + t: Y}, thl={a + t: DEST}, mcolor="cyan")
+
+        ti, dest, j, b_end = 0, a, b, b + nb
+        mg = ctx["mg"]
+        ctx["regions"] = lambda: [(lo0, dest, "A"), (dest, j, "free"), (j, b_end, "B"), (b_end, hi0, "A")]
+        ctx["tmp"] = lambda: [""] * (a + ti) + tmp[ti:] + [""] * (N - a - len(tmp))
+        ctx["dptr"] = lambda: _ptr(dest, "dest") if dest < hi0 else None
+        ctx["tptr"] = lambda: _ptr(a + ti, "先頭") if ti < len(tmp) else None
+
+        def put_b(msg):
+            nonlocal dest, j
+            src = j
+            data[dest] = data[j]
+            dest += 1; j += 1
+            return fr(msg, hl={dest - 1: DEST, src: Y} if src != dest - 1 else {dest - 1: DEST})
+
+        def put_a(msg):
+            nonlocal dest, ti
+            src = a + ti
+            data[dest] = tmp[ti]
+            dest += 1; ti += 1
+            return fr(msg, hl={dest - 1: DEST}, thl={src: Y})
+
+        def body():
+            nonlocal na, nb, mg
+            yield put_b(f"B の先頭 [{j}]={data[j]} は A のどれよりも小さい（さっき確かめた）→ 比べずに [{dest}] へ")
+            nb -= 1
+            if nb == 0: return "done"
+            if na == 1: return "copy_b"
+            while True:
+                acount = bcount = 0
+                # 1 個ずつ比べる
+                while True:
+                    yield fr(f"tmp[{a + ti}]={tmp[ti]} と [{j}]={data[j]} を比べる（書き込み先 [{dest}]）",
+                             hl={j: Y}, thl={a + ti: Y})
+                    if less(data[j], tmp[ti]):
+                        bcount += 1; acount = 0
+                        yield put_b(f"B の [{j}]={data[j]} が小さい → [{dest}] へ（B が {bcount} 回続けて勝ち）")
+                        nb -= 1
+                        if nb == 0: return "done"
+                        if bcount >= mg: break
+                    else:
+                        acount += 1; bcount = 0
+                        yield put_a(f"tmp[{a + ti}]={tmp[ti]} が小さいか等しい → [{dest}] へ（A が {acount} 回続けて勝ち）")
+                        na -= 1
+                        if na == 1: return "copy_b"
+                        if acount >= mg: break
+                # ギャロップモード
+                yield fr(f"{'A' if acount else 'B'} が {mg} 回続けて勝った → ギャロップモード（まとめて取る）",
+                         mcolor="orange")
+                mg += 1
+                while True:
+                    mg -= mg > 1
+                    ctx["mg"] = mg
+                    k = yield from gallop(data[j], tmp, ti, na, 0, False, False, {j: KEY}, None, a,
+                                          "tmp の中で B の先頭の位置を探す")
+                    acount = k
+                    for t in range(k):
+                        yield put_a(f"tmp から {k} 個まとめて取る（{t + 1}/{k}）")
+                    na -= k
+                    if k and na == 1: return "copy_b"
+                    if k and na == 0: return "done"
+                    yield put_b(f"続けて B の [{j}]={data[j]} を [{dest}] へ")
+                    nb -= 1
+                    if nb == 0: return "done"
+                    k = yield from gallop(tmp[ti], data, j, nb, 0, True, True, None, {a + ti: KEY}, a,
+                                          f"B の中で tmp[{a + ti}]={tmp[ti]} の位置を探す")
+                    bcount = k
+                    for t in range(k):
+                        yield put_b(f"B から {k} 個まとめて取る（{t + 1}/{k}）")
+                    nb -= k
+                    if k and nb == 0: return "done"
+                    yield put_a(f"続けて tmp[{a + ti}]={tmp[ti]} を [{dest}] へ")
+                    na -= 1
+                    if na == 1: return "copy_b"
+                    if acount < TIM_MIN_GALLOP and bcount < TIM_MIN_GALLOP:
+                        break
+                mg += 1
+                ctx["mg"] = mg
+                yield fr(f"まとめて取れた数が少ない（{acount} 個・{bcount} 個 < {TIM_MIN_GALLOP}）"
+                         f"→ 1 個ずつ比べる方法に戻る（min_gallop={mg}）", mcolor="orange")
+
+        result = yield from body()
+        if result == "copy_b":
+            # A の残りは 1 個で、それは B の残りのどれよりも大きい（一番後ろに入る）
+            while nb > 0:
+                yield put_b(f"A の残りは 1 個（tmp[{a + ti}]={tmp[ti]}）→ B の残りを先に [{dest}] へ")
+                nb -= 1
+            yield put_a(f"最後に A の残りの 1 個 tmp[{a + ti}]={tmp[ti]} を [{dest}] へ")
+            na -= 1
+        while na > 0:
+            yield put_a(f"作業領域の残りを [{dest}] へ戻す")
+            na -= 1
+
+    # ── マージ（短い B を作業領域へ。後ろから詰める）──────────────────────
+    def merge_hi(lo0, hi0, a, na, b, nb):
+        tmp = []
+        for t in range(nb):
+            tmp.append(data[b + t])
+            ctx["regions"] = lambda t=t: [(lo0, b, "A"), (b, b + t + 1, "free"),
+                                          (b + t + 1, b + nb, "B"), (b + nb, hi0, "A")]
+            ctx["tmp"] = lambda: [""] * b + tmp + [""] * (N - b - len(tmp))
+            yield fr(f"短い B（{nb} 個）を作業領域へコピー  [{b + t}]={data[b + t]} → tmp[{b + t}]",
+                     hl={b + t: Y}, thl={b + t: DEST}, mcolor="cyan")
+
+        ai, tj, dest = a + na - 1, nb - 1, b + nb - 1
+        mg = ctx["mg"]
+        ctx["regions"] = lambda: [(lo0, ai + 1, "A"), (ai + 1, dest + 1, "free"), (dest + 1, hi0, "A")]
+        ctx["tmp"] = lambda: [""] * b + tmp[:tj + 1] + [""] * (N - b - tj - 1)
+        ctx["dptr"] = lambda: _ptr(dest, "dest") if dest >= lo0 else None
+        ctx["tptr"] = lambda: _ptr(b + tj, "末尾") if tj >= 0 else None
+
+        def put_a(msg):
+            nonlocal dest, ai
+            src = ai
+            data[dest] = data[ai]
+            dest -= 1; ai -= 1
+            return fr(msg, hl={dest + 1: DEST, src: Y} if src != dest + 1 else {dest + 1: DEST})
+
+        def put_b(msg):
+            nonlocal dest, tj
+            src = b + tj
+            data[dest] = tmp[tj]
+            dest -= 1; tj -= 1
+            return fr(msg, hl={dest + 1: DEST}, thl={src: Y})
+
+        def body():
+            nonlocal na, nb, mg
+            yield put_a(f"A の末尾 [{ai}]={data[ai]} は B のどれよりも大きい（さっき確かめた）→ 比べずに [{dest}] へ")
+            na -= 1
+            if na == 0: return "done"
+            if nb == 1: return "copy_a"
+            while True:
+                acount = bcount = 0
+                while True:
+                    yield fr(f"[{ai}]={data[ai]} と tmp[{b + tj}]={tmp[tj]} を比べる（書き込み先 [{dest}]）",
+                             hl={ai: Y}, thl={b + tj: Y})
+                    if less(tmp[tj], data[ai]):
+                        acount += 1; bcount = 0
+                        yield put_a(f"A の [{ai}]={data[ai]} が大きい → [{dest}] へ（A が {acount} 回続けて勝ち）")
+                        na -= 1
+                        if na == 0: return "done"
+                        if acount >= mg: break
+                    else:
+                        bcount += 1; acount = 0
+                        yield put_b(f"tmp[{b + tj}]={tmp[tj]} が大きいか等しい → [{dest}] へ（B が {bcount} 回続けて勝ち）")
+                        nb -= 1
+                        if nb == 1: return "copy_a"
+                        if bcount >= mg: break
+                yield fr(f"{'A' if acount else 'B'} が {mg} 回続けて勝った → ギャロップモード（まとめて取る）",
+                         mcolor="orange")
+                mg += 1
+                while True:
+                    mg -= mg > 1
+                    ctx["mg"] = mg
+                    k = yield from gallop(tmp[tj], data, a, na, na - 1, False, True, None, {b + tj: KEY}, b,
+                                          f"A の中で tmp[{b + tj}]={tmp[tj]} の位置を探す")
+                    k = na - k
+                    acount = k
+                    for t in range(k):
+                        yield put_a(f"A から {k} 個まとめて取る（{t + 1}/{k}）")
+                    na -= k
+                    if k and na == 0: return "done"
+                    yield put_b(f"続けて tmp[{b + tj}]={tmp[tj]} を [{dest}] へ")
+                    nb -= 1
+                    if nb == 1: return "copy_a"
+                    k = yield from gallop(data[ai], tmp, 0, nb, nb - 1, True, False, {ai: KEY}, None, b,
+                                          "tmp の中で A の末尾の位置を探す")
+                    k = nb - k
+                    bcount = k
+                    for t in range(k):
+                        yield put_b(f"tmp から {k} 個まとめて取る（{t + 1}/{k}）")
+                    nb -= k
+                    if k and nb == 1: return "copy_a"
+                    if k and nb == 0: return "done"
+                    yield put_a(f"続けて A の [{ai}]={data[ai]} を [{dest}] へ")
+                    na -= 1
+                    if na == 0: return "done"
+                    if acount < TIM_MIN_GALLOP and bcount < TIM_MIN_GALLOP:
+                        break
+                mg += 1
+                ctx["mg"] = mg
+                yield fr(f"まとめて取れた数が少ない（{acount} 個・{bcount} 個 < {TIM_MIN_GALLOP}）"
+                         f"→ 1 個ずつ比べる方法に戻る（min_gallop={mg}）", mcolor="orange")
+
+        result = yield from body()
+        if result == "copy_a":
+            # B の残りは 1 個で、それは A の残りのどれよりも小さい（一番前に入る）
+            while na > 0:
+                yield put_a(f"B の残りは 1 個（tmp[{b + tj}]={tmp[tj]}）→ A の残りを先に [{dest}] へ")
+                na -= 1
+            yield put_b(f"最後に B の残りの 1 個 tmp[{b + tj}]={tmp[tj]} を [{dest}] へ")
+            nb -= 1
+        while nb > 0:
+            yield put_b(f"作業領域の残りを [{dest}] へ戻す")
+            nb -= 1
+
+    def merge_at(i):
+        a, na = stack[i]
+        b, nb = stack[i + 1]
+        lo0, hi0 = a, b + nb
+        ctx["ab"] = i
+        ctx["regions"] = lambda: [(lo0, a + na, "A"), (b, b + nb, "B"), (b + nb, hi0, "A")]
+        yield fr(f"A [{a}..{b - 1}]（{na} 個）と B [{b}..{hi0 - 1}]（{nb} 個）をマージする", mcolor="cyan")
+
+        # 前の切り詰め: B の先頭より小さいか等しい A の前の部分は動かさなくてよい
+        k = yield from gallop(data[b], data, a, na, 0, False, True, {b: KEY}, None, 0,
+                              f"B の先頭 [{b}]={data[b]} が A のどこに入るか")
+        if k:
+            yield fr(f"A の前の {k} 個（水色）は B の先頭以下 → そのままでよい",
+                     hl={x: KEEP for x in range(a, a + k)}, mcolor="cyan")
+            a += k; na -= k
+        if na > 0:
+            # 後ろの切り詰め: A の末尾以上の B の後ろの部分は動かさなくてよい
+            nb2 = yield from gallop(data[a + na - 1], data, b, nb, nb - 1, True, True, {a + na - 1: KEY}, None, 0,
+                                    f"A の末尾 [{a + na - 1}]={data[a + na - 1]} が B のどこに入るか")
+            if nb2 < nb:
+                cut = nb - nb2
+                yield fr(f"B の後ろの {cut} 個（水色）は A の末尾以上 → そのままでよい",
+                         hl={x: KEEP for x in range(b + nb2, b + nb)}, mcolor="cyan")
+                nb = nb2
+            if nb > 0:
+                if na <= nb:
+                    yield from merge_lo(lo0, hi0, a, na, b, nb)
+                else:
+                    yield from merge_hi(lo0, hi0, a, na, b, nb)
+            else:
+                yield fr("B は全部そのままでよい → マージ不要", mcolor="cyan")
+        else:
+            yield fr("A は全部そのままでよい → マージ不要", mcolor="cyan")
+
+        stack[i] = (lo0, hi0 - lo0)
+        del stack[i + 1]
+        ctx.update(regions=None, ab=None, tmp=None, dptr=None, tptr=None)
+        yield fr(f"マージ完了 → ラン [{lo0}..{hi0 - 1}]（長さ {hi0 - lo0}）", mcolor="cyan", shl={i: DEST})
+
+    def collapse():
+        """スタックの上の 3 本 A, B, C（C が一番上）が A > B + C かつ B > C を保つようにマージする
+        （2015 年に見つかった不具合の修正どおり、1 つ下の 3 本も確かめる）"""
+        while len(stack) > 1:
+            m = len(stack) - 2
+            L = [l for _, l in stack]
+            top = {x: Y for x in range(max(0, m - 1), m + 2)}
+            if (m > 0 and L[m - 1] <= L[m] + L[m + 1]) or (m > 1 and L[m - 2] <= L[m - 1] + L[m]):
+                if m > 0 and L[m - 1] <= L[m] + L[m + 1]:
+                    why = f"A={L[m - 1]} ≤ B+C={L[m] + L[m + 1]}"
+                else:
+                    why = f"1 つ下の 3 本で {L[m - 2]} ≤ {L[m - 1]}+{L[m]}"
+                    top = {x: Y for x in range(m - 2, m + 1)}
+                if L[m - 1] < L[m + 1]:
+                    m -= 1
+                    yield fr(f"{why} → B を短い方の A とマージ", shl=top, mcolor="cyan")
+                else:
+                    yield fr(f"{why} → B を短い方の C とマージ", shl=top, mcolor="cyan")
+            elif L[m] <= L[m + 1]:
+                yield fr(f"B={L[m]} ≤ C={L[m + 1]} → B と C をマージ", shl=top, mcolor="cyan")
+            else:
+                if len(stack) >= 3:
+                    yield fr(f"A={L[m - 1]} > B+C={L[m] + L[m + 1]} かつ B={L[m]} > C={L[m + 1]} → 条件どおり。次のランへ",
+                             shl=top, mcolor="cyan")
+                else:
+                    yield fr(f"B={L[m]} > C={L[m + 1]} → 条件どおり。次のランへ", shl=top, mcolor="cyan")
+                break
+            yield from merge_at(m)
+
+    # ── 本体 ───────────────────────────────────────────────────────────
+    yield fr(f"N={N} から minrun={minrun} を決める（ラン 1 本の最低の長さ。本物は 32〜64）", mcolor="cyan")
+    lo = 0
+    while lo < N:
+        # ① ランを探す
+        ctx["cur"] = (lo, lo + 1)
+        desc = False
+        if lo == N - 1:
+            run = 1
+            yield fr(f"ランを探す: 残りは [{lo}] の 1 個だけ")
+        else:
+            yield fr(f"ランを探す: [{lo}]={data[lo]} と [{lo + 1}]={data[lo + 1]} を比べる",
+                     hl={lo: Y, lo + 1: Y})
+            desc = less(data[lo + 1], data[lo])
+            hi = lo + 2
+            ctx["cur"] = (lo, hi)
+            while hi < N:
+                yield fr(f"{'真に減少' if desc else '昇順（非減少）'}のラン: "
+                         f"[{hi - 1}]={data[hi - 1]} と [{hi}]={data[hi]} を比べる",
+                         hl={hi - 1: Y, hi: Y})
+                if desc:
+                    if not less(data[hi], data[hi - 1]): break
+                else:
+                    if less(data[hi], data[hi - 1]): break
+                hi += 1
+                ctx["cur"] = (lo, hi)
+            run = hi - lo
+            yield fr(f"ラン [{lo}..{hi - 1}]（長さ {run}、{'真に減少' if desc else '昇順'}）が見つかった",
+                     mcolor="cyan")
+            if desc:
+                p, q = lo, hi - 1
+                while p < q:
+                    yield fr(f"減少のランを反転: [{p}]={data[p]} ⇄ [{q}]={data[q]}", hl={p: KEY, q: KEY})
+                    data[p], data[q] = data[q], data[p]
+                    yield fr(f"減少のランを反転: 交換後 [{p}]={data[p]}  [{q}]={data[q]}", hl={p: KEEP, q: KEEP})
+                    p += 1; q -= 1
+                yield fr("反転して昇順になった（等しい値を含まない「真に減少」だけを反転するので安定）",
+                         mcolor="cyan")
+
+        # ② 短いランは二分挿入ソートで伸ばす
+        if run < minrun and lo + run < N:
+            force = min(minrun, N - lo)
+            yield fr(f"長さ {run} < minrun={minrun} → 二分挿入ソートで {force} 個に伸ばす", mcolor="cyan")
+            for start in range(lo + run, lo + force):
+                key = data[start]
+                ctx["cur"] = (lo, start + 1)
+                yield fr(f"二分挿入: key=[{start}]={key} を [{lo}..{start - 1}] に入れる", hl={start: KEY})
+                l, r = lo, start
+                while l < r:
+                    p = (l + r) // 2
+                    yield fr(f"二分探索 [{l}..{r - 1}]: key={key} と [{p}]={data[p]} を比べる",
+                             hl={start: KEY, p: Y})
+                    if less(key, data[p]):
+                        r = p
+                    else:
+                        l = p + 1
+                if l == start:
+                    yield fr(f"key={key} は [{start}] のままでよい", hl={start: KEY})
+                else:
+                    yield fr(f"入れる位置は [{l}] → [{l}..{start - 1}] を 1 つずつ後ろへずらす（比べずに移す）",
+                             hl={start: KEY, l: Y})
+                    for jj in range(start, l, -1):
+                        data[jj] = data[jj - 1]
+                        yield fr(f"[{jj - 1}]={data[jj]} を [{jj}] へずらす（key={key} は取っておく）",
+                                 hl={jj: DEST, jj - 1: FREE})
+                    data[l] = key
+                    yield fr(f"key={key} を [{l}] に入れた", hl={l: KEY})
+            run = force
+            ctx["cur"] = (lo, lo + run)
+            yield fr(f"ラン [{lo}..{lo + run - 1}]（長さ {run}）ができた", mcolor="cyan")
+
+        # ③ スタックに積んでマージの条件を確かめる
+        ctx["cur"] = None
+        stack.append((lo, run))
+        yield fr(f"ラン [{lo}..{lo + run - 1}]（長さ {run}）をスタックに積む", mcolor="cyan",
+                 shl={len(stack) - 1: DEST})
+        lo += run
+        yield from collapse()
+
+    # ④ 最後に残りのランをマージ
+    while len(stack) > 1:
+        m = len(stack) - 2
+        if m > 0 and stack[m - 1][1] < stack[m + 1][1]:
+            m -= 1
+        yield fr("最後に、スタックに残ったランをマージする", mcolor="cyan")
+        yield from merge_at(m)
+
+    yield fr("ソート完了!", mcolor="#FFD700", finished=True, done=True)
+
+
+# ---------------------------------------------------------------------------
 # ヒープソート – 正方形セル + ヒープ木 (insertHeap 方式: 根1つから成長)
 # ---------------------------------------------------------------------------
 
@@ -1540,6 +2050,7 @@ AlgorithmList = [
     ("マージソート (再帰)",           merge_sort_rec,          {"type": "sort"}),
     ("マージソート (3テープ)",        merge_sort_tape,
      {"type": "sort", "tape_preview": {"max": MERGE_TAPE_MAX, "cells": "plain", "rows": 3, "lines": []}}),
+    ("Timsort",                     tim_sort,                {"type": "sort"}),
     ("ヒープソート",                 heap_sort,               {"type": "sort"}),
     ("バケツソート",                 bucket_sort,             {"type": "sort"}),
     ("基数ソート (LSD)",            radix_sort,              {"type": "sort"}),
